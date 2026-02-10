@@ -1,0 +1,534 @@
+openapi: 3.1.0
+info:
+  title: Core Todo Backend API
+  description: |
+    RESTful API for todo task management with strict per-user data isolation.
+    All endpoints require JWT authentication. Users can only access their own tasks.
+  version: 1.0.0
+  contact:
+    name: Hakathon Phase II Team
+    email: support@example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Tasks
+    description: CRUD operations for todo tasks (requires authentication)
+
+paths:
+  /api/users/{user_id}/tasks:
+    get:
+      summary: List all tasks for authenticated user
+      description: |
+        Retrieves all tasks belonging to the authenticated user.
+        The user_id in the URL must match the user ID from the JWT token.
+      operationId: listTasks
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+      responses:
+        '200':
+          description: List of tasks successfully retrieved
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskResponse'
+              example:
+                - id: 1
+                  user_id: user-abc-123
+                  title: Buy groceries
+                  description: Milk, eggs, bread
+                  status: pending
+                  is_completed: false
+                  due_date: 2026-02-10T12:00:00Z
+                  created_at: 2026-02-08T10:00:00Z
+                  updated_at: 2026-02-08T10:00:00Z
+                - id: 2
+                  user_id: user-abc-123
+                  title: Write documentation
+                  description: null
+                  status: completed
+                  is_completed: true
+                  due_date: null
+                  created_at: 2026-02-07T14:30:00Z
+                  updated_at: 2026-02-08T09:15:00Z
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+
+    post:
+      summary: Create a new task
+      description: |
+        Creates a new task for the authenticated user.
+        The user_id in the URL must match the user ID from the JWT token.
+      operationId: createTask
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+            example:
+              title: Buy groceries
+              description: Milk, eggs, bread
+              status: pending
+              due_date: 2026-02-10T12:00:00Z
+      responses:
+        '201':
+          description: Task successfully created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              example:
+                id: 1
+                user_id: user-abc-123
+                title: Buy groceries
+                description: Milk, eggs, bread
+                status: pending
+                is_completed: false
+                due_date: 2026-02-10T12:00:00Z
+                created_at: 2026-02-08T10:00:00Z
+                updated_at: 2026-02-08T10:00:00Z
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+  /api/users/{user_id}/tasks/{task_id}:
+    get:
+      summary: Get a specific task by ID
+      description: |
+        Retrieves a single task by ID. The task must belong to the authenticated user.
+        Returns 404 if the task doesn't exist or doesn't belong to the user.
+      operationId: getTask
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+        - name: task_id
+          in: path
+          required: true
+          description: ID of the task to retrieve
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Task successfully retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              example:
+                id: 1
+                user_id: user-abc-123
+                title: Buy groceries
+                description: Milk, eggs, bread
+                status: pending
+                is_completed: false
+                due_date: 2026-02-10T12:00:00Z
+                created_at: 2026-02-08T10:00:00Z
+                updated_at: 2026-02-08T10:00:00Z
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+    put:
+      summary: Update a task
+      description: |
+        Updates an existing task. The task must belong to the authenticated user.
+        All fields are optional - only provided fields will be updated.
+      operationId: updateTask
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+        - name: task_id
+          in: path
+          required: true
+          description: ID of the task to update
+          schema:
+            type: integer
+            example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+            example:
+              title: Buy groceries (updated)
+              status: completed
+              is_completed: true
+      responses:
+        '200':
+          description: Task successfully updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              example:
+                id: 1
+                user_id: user-abc-123
+                title: Buy groceries (updated)
+                description: Milk, eggs, bread
+                status: completed
+                is_completed: true
+                due_date: 2026-02-10T12:00:00Z
+                created_at: 2026-02-08T10:00:00Z
+                updated_at: 2026-02-08T15:30:00Z
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+
+    delete:
+      summary: Delete a task
+      description: |
+        Permanently deletes a task. The task must belong to the authenticated user.
+        Returns 204 No Content on successful deletion.
+      operationId: deleteTask
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+        - name: task_id
+          in: path
+          required: true
+          description: ID of the task to delete
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '204':
+          description: Task successfully deleted (no content returned)
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+  /api/users/{user_id}/tasks/{task_id}/complete:
+    patch:
+      summary: Toggle task completion status
+      description: |
+        Toggles the completion status of a task (is_completed field).
+        If currently incomplete, marks as completed. If completed, marks as incomplete.
+        Also updates the status field accordingly (pending <-> completed).
+      operationId: toggleTaskCompletion
+      tags:
+        - Tasks
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          description: ID of the user (must match JWT token user_id)
+          schema:
+            type: string
+            example: user-abc-123
+        - name: task_id
+          in: path
+          required: true
+          description: ID of the task to toggle completion
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Task completion status successfully toggled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+              example:
+                id: 1
+                user_id: user-abc-123
+                title: Buy groceries
+                description: Milk, eggs, bread
+                status: completed
+                is_completed: true
+                due_date: 2026-02-10T12:00:00Z
+                created_at: 2026-02-08T10:00:00Z
+                updated_at: 2026-02-08T15:30:00Z
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token issued by Better Auth.
+        Include in Authorization header as: `Authorization: Bearer <token>`
+
+  schemas:
+    TaskStatus:
+      type: string
+      enum:
+        - pending
+        - in_progress
+        - completed
+      description: Valid task status values
+      example: pending
+
+    TaskCreate:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Task title (required, 1-200 characters)
+          example: Buy groceries
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+          description: Optional task description (max 2000 characters)
+          example: Milk, eggs, bread
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: Optional due date in ISO 8601 format
+          example: 2026-02-10T12:00:00Z
+
+    TaskUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Updated task title (1-200 characters)
+          example: Buy groceries (updated)
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+          description: Updated task description (max 2000 characters)
+          example: Milk, eggs, bread, cheese
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        is_completed:
+          type: boolean
+          description: Mark task as completed or incomplete
+          example: true
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: Updated due date in ISO 8601 format
+          example: 2026-02-11T12:00:00Z
+      description: All fields are optional - only provided fields will be updated
+
+    TaskResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - title
+        - status
+        - is_completed
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: integer
+          description: Unique task identifier
+          example: 1
+        user_id:
+          type: string
+          description: ID of the user who owns this task
+          example: user-abc-123
+        title:
+          type: string
+          description: Task title
+          example: Buy groceries
+        description:
+          type: string
+          nullable: true
+          description: Optional task description
+          example: Milk, eggs, bread
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        is_completed:
+          type: boolean
+          description: Whether the task is marked as completed
+          example: false
+        due_date:
+          type: string
+          format: date-time
+          nullable: true
+          description: Optional due date
+          example: 2026-02-10T12:00:00Z
+        created_at:
+          type: string
+          format: date-time
+          description: Timestamp when task was created
+          example: 2026-02-08T10:00:00Z
+        updated_at:
+          type: string
+          format: date-time
+          description: Timestamp when task was last updated
+          example: 2026-02-08T10:00:00Z
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error type or code
+          example: Unauthorized
+        message:
+          type: string
+          description: Human-readable error message
+          example: Invalid token
+        details:
+          type: object
+          additionalProperties: true
+          description: Optional additional error context
+          example:
+            field: title
+            reason: Title cannot be empty
+
+  responses:
+    UnauthorizedError:
+      description: Authentication failed (missing, expired, or invalid token)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing_token:
+              value:
+                error: Unauthorized
+                message: Missing authentication token
+            expired_token:
+              value:
+                error: Unauthorized
+                message: Token expired
+            invalid_token:
+              value:
+                error: Unauthorized
+                message: Invalid token
+
+    ForbiddenError:
+      description: Authenticated but insufficient permissions (accessing another user's data)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: Forbidden
+            message: "Forbidden: cannot access other user's data"
+
+    NotFoundError:
+      description: Resource not found (task doesn't exist or doesn't belong to user)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: NotFound
+            message: Task not found
+
+    BadRequestError:
+      description: Invalid request format or missing required fields
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: BadRequest
+            message: "Validation error: title is required"
+
+    ValidationError:
+      description: Request validation failed (semantic errors)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error: ValidationError
+            message: "Validation error: status must be 'pending', 'in_progress', or 'completed'"
+            details:
+              field: status
+              provided_value: invalid_status
+              allowed_values:
+                - pending
+                - in_progress
+                - completed

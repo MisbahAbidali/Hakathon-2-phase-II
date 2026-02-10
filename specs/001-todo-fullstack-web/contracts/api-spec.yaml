@@ -1,0 +1,517 @@
+openapi: 3.0.3
+info:
+  title: Todo Full-Stack Web API
+  description: |
+    RESTful API for multi-user todo application with JWT authentication.
+
+    **Security**: All endpoints except /auth/* require JWT Bearer token.
+
+    **Data Isolation**: Users can only access their own todos (enforced server-side).
+
+    **Spec Reference**: specs/001-todo-fullstack-web/spec.md
+  version: 1.0.0
+  contact:
+    name: Todo API Support
+    email: support@example.com
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.production.com
+    description: Production server
+
+tags:
+  - name: Authentication
+    description: User signup, signin, and logout
+  - name: Todos
+    description: CRUD operations for todos (requires authentication)
+
+paths:
+  /api/auth/signup:
+    post:
+      tags:
+        - Authentication
+      summary: Create a new user account
+      description: |
+        Register a new user with email and password (FR-001, FR-002, FR-003).
+
+        **Password Requirements**:
+        - Minimum 8 characters
+        - At least 1 uppercase letter
+        - At least 1 lowercase letter
+        - At least 1 number
+
+        **Email**: Must be unique and valid format.
+      operationId: signup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Validation error (invalid email format or password requirements not met)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Email already registered (FR-005)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                detail: "Email already registered"
+
+  /api/auth/signin:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in and receive JWT token
+      description: |
+        Authenticate user and issue JWT token (FR-006, FR-007, FR-008).
+
+        **Token**: Valid for 1 hour, includes user_id and email in payload.
+      operationId: signin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SigninRequest'
+      responses:
+        '200':
+          description: Authentication successful, JWT token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                detail: "Invalid email or password"
+
+  /api/todos:
+    get:
+      tags:
+        - Todos
+      summary: List all todos for authenticated user
+      description: |
+        Retrieve all todos belonging to the authenticated user (FR-018, FR-019, FR-020).
+
+        **Ordering**: Newest first (reverse chronological by created_at).
+
+        **Filtering**: Automatically filtered by user_id from JWT token.
+      operationId: listTodos
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of user's todos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TodoResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
+    post:
+      tags:
+        - Todos
+      summary: Create a new todo
+      description: |
+        Create a new todo for the authenticated user (FR-014, FR-015, FR-016, FR-017).
+
+        **Ownership**: Todo is automatically associated with authenticated user's ID.
+
+        **Default Status**: "pending"
+      operationId: createTodo
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TodoCreateRequest'
+      responses:
+        '201':
+          description: Todo created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+        '400':
+          description: Validation error (title empty or too long)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '422':
+          description: Semantic validation error (e.g., title exceeds 200 chars)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/todos/{todo_id}:
+    get:
+      tags:
+        - Todos
+      summary: Get a single todo by ID
+      description: |
+        Retrieve a specific todo by ID (FR-024, FR-025).
+
+        **Ownership Check**: Returns 403 if todo doesn't belong to authenticated user.
+      operationId: getTodo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Todo ID
+      responses:
+        '200':
+          description: Todo found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    patch:
+      tags:
+        - Todos
+      summary: Update a todo (partial update)
+      description: |
+        Update one or more fields of a todo (FR-021, FR-022, FR-024, FR-025).
+
+        **Ownership Check**: Returns 403 if todo doesn't belong to authenticated user.
+
+        **Updateable Fields**: title, description, status
+
+        **Updated Timestamp**: Automatically updated on successful modification.
+      operationId: updateTodo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Todo ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TodoUpdateRequest'
+      responses:
+        '200':
+          description: Todo updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Semantic validation error (e.g., invalid status value)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags:
+        - Todos
+      summary: Delete a todo
+      description: |
+        Permanently delete a todo (FR-023, FR-024, FR-025).
+
+        **Ownership Check**: Returns 403 if todo doesn't belong to authenticated user.
+
+        **Irreversible**: Todo is permanently removed from database.
+      operationId: deleteTodo
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Todo ID
+      responses:
+        '204':
+          description: Todo deleted successfully (no content)
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/todos/{todo_id}/toggle:
+    post:
+      tags:
+        - Todos
+      summary: Toggle todo completion status
+      description: |
+        Toggle todo status between "pending" and "complete" (FR-021).
+
+        **Ownership Check**: Returns 403 if todo doesn't belong to authenticated user.
+
+        **Behavior**:
+        - If current status is "pending", changes to "complete"
+        - If current status is "complete", changes to "pending"
+      operationId: toggleTodoStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: todo_id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: Todo ID
+      responses:
+        '200':
+          description: Todo status toggled successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TodoResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          description: Todo not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /api/auth/signin
+
+  schemas:
+    SignupRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 255
+          example: user@example.com
+          description: User's email address (must be unique)
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          example: SecurePass123
+          description: |
+            Password meeting requirements:
+            - Min 8 characters
+            - At least 1 uppercase, 1 lowercase, 1 number
+
+    SigninRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        password:
+          type: string
+          example: SecurePass123
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+          description: JWT token for authentication
+        user_id:
+          type: integer
+          example: 1
+          description: Authenticated user's ID
+        email:
+          type: string
+          format: email
+          example: user@example.com
+          description: Authenticated user's email
+        expires_in:
+          type: integer
+          example: 3600
+          description: Token expiration in seconds (1 hour)
+
+    TodoCreateRequest:
+      type: object
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Buy groceries
+          description: Todo title (required)
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          example: Milk, eggs, bread, and coffee
+          description: Optional detailed description
+
+    TodoUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Buy groceries and supplies
+          description: Updated todo title
+        description:
+          type: string
+          maxLength: 1000
+          nullable: true
+          example: Milk, eggs, bread, coffee, and paper towels
+          description: Updated description
+        status:
+          type: string
+          enum: [pending, complete]
+          example: complete
+          description: Updated status
+
+    TodoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+          description: Unique todo ID
+        title:
+          type: string
+          example: Buy groceries
+          description: Todo title
+        description:
+          type: string
+          nullable: true
+          example: Milk, eggs, bread, and coffee
+          description: Todo description (can be null)
+        status:
+          type: string
+          enum: [pending, complete]
+          example: pending
+          description: Todo completion status
+        user_id:
+          type: integer
+          example: 1
+          description: Owner's user ID
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-02-07T10:35:00Z"
+          description: Creation timestamp (UTC)
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-02-07T10:35:00Z"
+          description: Last modification timestamp (UTC)
+
+    ErrorResponse:
+      type: object
+      properties:
+        detail:
+          type: string
+          example: Invalid email or password
+          description: Human-readable error message
+
+  responses:
+    UnauthorizedError:
+      description: Missing or invalid JWT token (FR-011, FR-012)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing_token:
+              value:
+                detail: "Authentication required"
+            invalid_token:
+              value:
+                detail: "Invalid token"
+            expired_token:
+              value:
+                detail: "Token expired"
+
+    ForbiddenError:
+      description: User attempting to access another user's todo (FR-025)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            detail: "Forbidden: You do not have permission to access this resource"
